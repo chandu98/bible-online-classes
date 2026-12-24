@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Take exam · Bible Online Classes</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main class="container">
+    <div class="card">
+      <h2 id="title">Loading…</h2>
+      <p id="meta" class="muted"></p>
+      <p id="description"></p>
+    </div>
+
+    <div class="card" id="examCard" style="display:none">
+      <form id="examForm">
+        <div id="questions"></div>
+        <div class="spacer"></div>
+        <button class="btn" type="submit">Submit answers</button>
+      </form>
+    </div>
+
+    <div class="card" id="resultCard" style="display:none">
+      <h2>Result</h2>
+      <p id="scoreLine" style="font-size:20px;"></p>
+      <a class="btn" href="/exams.html">Back to exams</a>
+    </div>
+  </main>
+  <script src="/js/common.js"></script>
+  <script src="/js/nav.js"></script>
+  <script>
+    const id = getQS('id');
+    let endsAt = 0;
+    let submitted = false;
+
+    async function load() {
+      const { exam, questions } = await api('/api/exams/' + id);
+      document.getElementById('title').textContent = exam.title;
+      document.getElementById('description').textContent = exam.description || '';
+      document.getElementById('meta').textContent = `Duration: ${exam.duration_minutes} minutes · ${questions.length} questions`;
+      document.getElementById('examCard').style.display = '';
+
+      const qHost = document.getElementById('questions');
+      qHost.innerHTML = questions.map((q, i) => `
+        <div class="card" style="background:#fafaf5">
+          <strong>Q${i + 1}.</strong> ${escapeHtml(q.question)}
+          ${['A','B','C','D'].map((L) => `
+            <label style="display:flex; gap:8px; align-items:center; font-size:14px; color:var(--ink); margin-top:6px;">
+              <input type="radio" name="q_${q.id}" value="${L}" required style="width:auto">
+              <span><strong>${L}.</strong> ${escapeHtml(q['option_' + L.toLowerCase()])}</span>
+            </label>
+          `).join('')}
+        </div>
+      `).join('');
+
+      endsAt = Date.now() + exam.duration_minutes * 60 * 1000;
+      tickTimer();
+    }
+
+    function tickTimer() {
+      if (submitted) return;
+      const remaining = Math.max(0, endsAt - Date.now());
+      const m = Math.floor(remaining / 60000);
+      const s = Math.floor((remaining % 60000) / 1000);
+      document.getElementById('meta').textContent = `Time left: ${m}:${String(s).padStart(2,'0')}`;
+      if (remaining <= 0) { document.getElementById('examForm').requestSubmit(); return; }
+      setTimeout(tickTimer, 1000);
+    }
+
+    document.getElementById('examForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (submitted) return;
+      submitted = true;
+      const fd = new FormData(e.target);
+      const answers = {};
+      for (const [k, v] of fd.entries()) {
+        if (k.startsWith('q_')) answers[k.slice(2)] = v;
+      }
+      try {
+        const res = await api(`/api/exams/${id}/submit`, {
+          method: 'POST',
+          body: JSON.stringify({ answers }),
+        });
+        document.getElementById('examCard').style.display = 'none';
+        document.getElementById('resultCard').style.display = '';
+        const pct = Math.round((res.score / res.total) * 100);
+        document.getElementById('scoreLine').innerHTML =
+          `You scored <strong>${res.score} / ${res.total}</strong> (${pct}%).`;
+      } catch (err) {
+        alert('Submit failed: ' + err.message);
+        submitted = false;
+      }
+    });
+
+    load().catch(() => { document.getElementById('title').textContent = 'Exam not found'; });
+  </script>
+</body>
+</html>

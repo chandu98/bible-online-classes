@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dashboard · Bible Online Classes</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main class="container">
+    <div class="card">
+      <h2>Welcome</h2>
+      <p class="muted">Pick what to study today.</p>
+      <div class="grid">
+        <a class="card" style="margin:0" href="/classes.html"><h3 style="margin:0 0 6px">Live Classes</h3><p class="muted" style="margin:0">Join the next scheduled Bible class.</p></a>
+        <a class="card" style="margin:0" href="/recordings.html"><h3 style="margin:0 0 6px">Recorded Classes</h3><p class="muted" style="margin:0">Catch up on previous sessions.</p></a>
+        <a class="card" style="margin:0" href="/pdfs.html"><h3 style="margin:0 0 6px">PDFs</h3><p class="muted" style="margin:0">Study notes and reference material.</p></a>
+        <a class="card" style="margin:0" href="/exams.html"><h3 style="margin:0 0 6px">Exams &amp; Results</h3><p class="muted" style="margin:0">Take an exam and review your scores.</p></a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Upcoming live class</h2>
+      <div id="next"></div>
+    </div>
+
+    <div class="card">
+      <h2>Your recent results</h2>
+      <div id="results"></div>
+    </div>
+  </main>
+  <script src="/js/common.js"></script>
+  <script src="/js/nav.js"></script>
+  <script>
+    (async () => {
+      try {
+        const { classes } = await api('/api/classes');
+        const now = Math.floor(Date.now() / 1000);
+        const upcoming = classes.filter((c) => c.scheduled_at >= now).sort((a,b) => a.scheduled_at - b.scheduled_at)[0];
+        const n = document.getElementById('next');
+        if (!upcoming) {
+          n.innerHTML = '<p class="muted">Nothing scheduled yet.</p>';
+        } else {
+          n.innerHTML = `<p><strong>${escapeHtml(upcoming.title)}</strong> — ${fmtDateTime(upcoming.scheduled_at)}</p>
+            <p>${escapeHtml(upcoming.description || '')}</p>
+            <a class="btn" href="/class.html?id=${upcoming.id}">Open class</a>`;
+        }
+      } catch {}
+      try {
+        const { results } = await api('/api/exams/results/mine');
+        const el = document.getElementById('results');
+        if (!results.length) {
+          el.innerHTML = '<p class="muted">No attempts yet.</p>';
+        } else {
+          el.innerHTML = '<table><thead><tr><th>Exam</th><th>Score</th><th>When</th></tr></thead><tbody>' +
+            results.slice(0, 5).map((r) =>
+              `<tr><td>${escapeHtml(r.exam_title)}</td><td>${r.score}/${r.total}</td><td>${fmtDateTime(r.submitted_at)}</td></tr>`
+            ).join('') + '</tbody></table>';
+        }
+      } catch {}
+    })();
+  </script>
+</body>
+</html>

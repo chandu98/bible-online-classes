@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: bible-online-classes
+    env: docker
+    plan: free
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATA_DIR
+        value: /data
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        generateValue: true
+    disk:
+      name: app-data
+      mountPath: /data
+      sizeGB: 1

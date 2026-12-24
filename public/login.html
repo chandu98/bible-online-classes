@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sign in · Bible Online Classes</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="auth-wrap">
+    <h1>Bible Online Classes</h1>
+    <p class="sub">Sign in to your account</p>
+    <div id="notice"></div>
+    <form id="loginForm">
+      <label for="username">Username or email</label>
+      <input id="username" name="username" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <div class="spacer"></div>
+      <button class="btn" type="submit">Sign in</button>
+    </form>
+    <p class="muted" style="margin-top:14px;">New here? <a href="/register.html">Create an account</a></p>
+    <p class="muted"><em>Note:</em> signing in on a new device will sign you out everywhere else.</p>
+  </div>
+  <script src="/js/common.js"></script>
+  <script>
+    const notice = document.getElementById('notice');
+    if (getQS('reason') === 'session') {
+      notice.innerHTML = '<div class="notice error">Your session ended — this account signed in on another device.</div>';
+    }
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      notice.innerHTML = '';
+      try {
+        const data = await api('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: document.getElementById('username').value.trim(),
+            password: document.getElementById('password').value,
+          }),
+        });
+        location.href = data.user.role === 'admin' ? '/admin.html' : '/dashboard.html';
+      } catch (err) {
+        notice.innerHTML = `<div class="notice error">${err.message === 'bad_credentials' ? 'Wrong username or password.' : 'Login failed.'}</div>`;
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Register · Bible Online Classes</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="auth-wrap">
+    <h1>Create account</h1>
+    <p class="sub">Join Bible Online Classes</p>
+    <div id="notice"></div>
+    <form id="form">
+      <label for="username">Username</label>
+      <input id="username" required minlength="3" autocomplete="username">
+      <label for="email">Email (optional)</label>
+      <input id="email" type="email" autocomplete="email">
+      <label for="password">Password (min 6 characters)</label>
+      <input id="password" type="password" minlength="6" required autocomplete="new-password">
+      <div class="spacer"></div>
+      <button class="btn" type="submit">Create account</button>
+    </form>
+    <p class="muted" style="margin-top:14px;">Already have one? <a href="/login.html">Sign in</a></p>
+  </div>
+  <script src="/js/common.js"></script>
+  <script>
+    const notice = document.getElementById('notice');
+    document.getElementById('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      notice.innerHTML = '';
+      try {
+        await api('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: document.getElementById('username').value.trim(),
+            email: document.getElementById('email').value.trim(),
+            password: document.getElementById('password').value,
+          }),
+        });
+        location.href = '/dashboard.html';
+      } catch (err) {
+        const msg = err.message === 'user_exists' ? 'Username or email already in use.' : 'Could not register.';
+        notice.innerHTML = `<div class="notice error">${msg}</div>`;
+      }
+    });
+  </script>
+</body>
+</html>

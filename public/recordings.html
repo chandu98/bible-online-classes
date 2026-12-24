@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Recorded Classes · Bible Online Classes</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main class="container">
+    <div class="card">
+      <h2>Recorded classes</h2>
+      <div id="list"></div>
+    </div>
+
+    <div class="card" id="playerCard" style="display:none">
+      <h2 id="playerTitle"></h2>
+      <video class="video-player" id="player" controls preload="metadata"></video>
+    </div>
+
+    <div class="card" data-admin-only style="display:none">
+      <h2>Upload a recording</h2>
+      <div id="notice"></div>
+      <form id="form">
+        <label>Title</label>
+        <input id="title" required>
+        <label>Description</label>
+        <textarea id="description" rows="2"></textarea>
+        <label>Video file</label>
+        <input id="file" type="file" accept="video/*" required>
+        <div class="spacer"></div>
+        <button class="btn" type="submit">Upload</button>
+      </form>
+    </div>
+  </main>
+  <script src="/js/common.js"></script>
+  <script src="/js/nav.js"></script>
+  <script>
+    async function load() {
+      const { recordings } = await api('/api/recordings');
+      const list = document.getElementById('list');
+      if (!recordings.length) { list.innerHTML = '<p class="muted">No recordings yet.</p>'; return; }
+      list.innerHTML = '<table><thead><tr><th>Title</th><th>Class</th><th>Uploaded</th><th>Size</th><th></th></tr></thead><tbody>' +
+        recordings.map((r) => `
+          <tr>
+            <td><strong>${escapeHtml(r.title)}</strong><br><span class="muted">${escapeHtml(r.description || '')}</span></td>
+            <td>${escapeHtml(r.class_title || '—')}</td>
+            <td>${fmtDateTime(r.uploaded_at)}</td>
+            <td>${fmtSize(r.size_bytes)}</td>
+            <td><button class="btn small" data-play="${r.id}" data-title="${escapeHtml(r.title)}">Play</button></td>
+          </tr>`).join('') + '</tbody></table>';
+      list.querySelectorAll('[data-play]').forEach((b) => {
+        b.addEventListener('click', () => {
+          document.getElementById('playerCard').style.display = '';
+          document.getElementById('playerTitle').textContent = b.dataset.title;
+          const v = document.getElementById('player');
+          v.src = `/api/recordings/${b.dataset.play}/stream`;
+          v.play();
+          document.getElementById('playerCard').scrollIntoView({ behavior: 'smooth' });
+        });
+      });
+    }
+
+    document.getElementById('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const n = document.getElementById('notice'); n.innerHTML = 'Uploading…';
+      const fd = new FormData();
+      fd.append('video', document.getElementById('file').files[0]);
+      fd.append('title', document.getElementById('title').value);
+      fd.append('description', document.getElementById('description').value);
+      try {
+        await api('/api/recordings', { method: 'POST', body: fd });
+        n.innerHTML = '<div class="notice ok">Uploaded.</div>';
+        document.getElementById('form').reset();
+        load();
+      } catch (err) {
+        n.innerHTML = `<div class="notice error">Failed: ${escapeHtml(err.message)}</div>`;
+      }
+    });
+
+    load();
+  </script>
+</body>
+</html>

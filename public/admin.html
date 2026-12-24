@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Admin · Bible Online Classes</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main class="container">
+    <div class="card">
+      <h2>Admin</h2>
+      <p class="muted">Manage users and view all exam results.</p>
+    </div>
+
+    <div class="card">
+      <h2>Users</h2>
+      <div id="users"></div>
+    </div>
+
+    <div class="card">
+      <h2>All exam results</h2>
+      <div id="results"></div>
+    </div>
+
+    <div class="card">
+      <h2>Change my password</h2>
+      <div id="pwNotice"></div>
+      <form id="pwForm">
+        <label>Current password</label>
+        <input id="cur" type="password" required>
+        <label>New password</label>
+        <input id="np" type="password" minlength="6" required>
+        <div class="spacer"></div>
+        <button class="btn" type="submit">Update password</button>
+      </form>
+    </div>
+  </main>
+  <script src="/js/common.js"></script>
+  <script src="/js/nav.js"></script>
+  <script>
+    (async () => {
+      const me = await api('/api/auth/me');
+      if (me.user.role !== 'admin') { location.href = '/dashboard.html'; return; }
+
+      async function loadUsers() {
+        const { users } = await api('/api/admin/users');
+        document.getElementById('users').innerHTML =
+          '<table><thead><tr><th>Username</th><th>Email</th><th>Role</th><th>Signed in</th><th>Last session</th><th></th></tr></thead><tbody>' +
+          users.map((u) => `
+            <tr>
+              <td>${escapeHtml(u.username)}</td>
+              <td>${escapeHtml(u.email || '')}</td>
+              <td>${u.role}</td>
+              <td>${u.signed_in ? '<span class="pill ok">yes</span>' : '<span class="pill off">no</span>'}</td>
+              <td>${fmtDateTime(u.session_updated_at)}</td>
+              <td>
+                ${u.signed_in ? `<button class="btn small secondary" data-logout="${u.id}">Force sign-out</button>` : ''}
+                ${u.id !== me.user.id ? `<button class="btn small danger" data-delete="${u.id}">Delete</button>` : ''}
+              </td>
+            </tr>`).join('') + '</tbody></table>';
+        document.querySelectorAll('[data-logout]').forEach((b) => {
+          b.addEventListener('click', async () => {
+            await api(`/api/admin/users/${b.dataset.logout}/force-logout`, { method: 'POST' });
+            loadUsers();
+          });
+        });
+        document.querySelectorAll('[data-delete]').forEach((b) => {
+          b.addEventListener('click', async () => {
+            if (!confirm('Delete this user?')) return;
+            await api(`/api/admin/users/${b.dataset.delete}`, { method: 'DELETE' });
+            loadUsers();
+          });
+        });
+      }
+
+      async function loadResults() {
+        const { results } = await api('/api/exams/results/all');
+        document.getElementById('results').innerHTML = results.length
+          ? '<table><thead><tr><th>User</th><th>Exam</th><th>Score</th><th>When</th></tr></thead><tbody>' +
+            results.map((r) => `<tr>
+              <td>${escapeHtml(r.username)}</td>
+              <td>${escapeHtml(r.exam_title)}</td>
+              <td>${r.score}/${r.total} (${Math.round(r.score / r.total * 100)}%)</td>
+              <td>${fmtDateTime(r.submitted_at)}</td>
+            </tr>`).join('') + '</tbody></table>'
+          : '<p class="muted">No results yet.</p>';
+      }
+
+      document.getElementById('pwForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const n = document.getElementById('pwNotice'); n.innerHTML = '';
+        try {
+          await api('/api/auth/change-password', {
+            method: 'POST',
+            body: JSON.stringify({
+              current_password: document.getElementById('cur').value,
+              new_password: document.getElementById('np').value,
+            }),
+          });
+          n.innerHTML = '<div class="notice ok">Password updated.</div>';
+          document.getElementById('pwForm').reset();
+        } catch (err) {
+          n.innerHTML = `<div class="notice error">${err.message === 'bad_credentials' ? 'Current password wrong.' : 'Failed.'}</div>`;
+        }
+      });
+
+      loadUsers();
+      loadResults();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Exams · Bible Online Classes</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main class="container">
+    <div class="card">
+      <h2>Exams</h2>
+      <div id="list"></div>
+    </div>
+
+    <div class="card">
+      <h2>My results</h2>
+      <div id="results"></div>
+    </div>
+
+    <div class="card" data-admin-only style="display:none">
+      <h2>Create exam</h2>
+      <p class="muted">Add multiple-choice questions. Each question has four options (A–D) and one correct answer.</p>
+      <div id="notice"></div>
+      <form id="createForm">
+        <label>Title</label>
+        <input id="title" required>
+        <label>Description</label>
+        <textarea id="description" rows="2"></textarea>
+        <label>Duration (minutes)</label>
+        <input id="duration" type="number" min="1" value="30">
+        <div id="questions"></div>
+        <div class="spacer"></div>
+        <button class="btn secondary" type="button" id="addQ">+ Add question</button>
+        <button class="btn" type="submit">Create exam</button>
+      </form>
+    </div>
+  </main>
+  <script src="/js/common.js"></script>
+  <script src="/js/nav.js"></script>
+  <script>
+    async function load() {
+      const { exams } = await api('/api/exams');
+      const list = document.getElementById('list');
+      if (!exams.length) { list.innerHTML = '<p class="muted">No exams yet.</p>'; return; }
+      list.innerHTML = '<table><thead><tr><th>Title</th><th>Questions</th><th>Attempts</th><th></th></tr></thead><tbody>' +
+        exams.map((e) => `
+          <tr>
+            <td><strong>${escapeHtml(e.title)}</strong><br><span class="muted">${escapeHtml(e.description || '')}</span></td>
+            <td>${e.question_count}</td>
+            <td>${e.attempts}</td>
+            <td><a class="btn small" href="/exam.html?id=${e.id}">${e.attempts ? 'Retake' : 'Start'}</a></td>
+          </tr>`).join('') + '</tbody></table>';
+    }
+
+    async function loadResults() {
+      const { results } = await api('/api/exams/results/mine');
+      const el = document.getElementById('results');
+      if (!results.length) { el.innerHTML = '<p class="muted">No attempts yet.</p>'; return; }
+      el.innerHTML = '<table><thead><tr><th>Exam</th><th>Score</th><th>When</th></tr></thead><tbody>' +
+        results.map((r) =>
+          `<tr><td>${escapeHtml(r.exam_title)}</td><td>${r.score}/${r.total} (${Math.round(r.score / r.total * 100)}%)</td><td>${fmtDateTime(r.submitted_at)}</td></tr>`
+        ).join('') + '</tbody></table>';
+    }
+
+    let qCount = 0;
+    function addQuestion() {
+      qCount++;
+      const wrap = document.createElement('div');
+      wrap.className = 'card';
+      wrap.style.background = '#fafaf5';
+      wrap.innerHTML = `
+        <strong>Question ${qCount}</strong>
+        <label>Question text</label>
+        <input data-q="question" required>
+        <div class="row">
+          <div><label>Option A</label><input data-q="option_a" required></div>
+          <div><label>Option B</label><input data-q="option_b" required></div>
+        </div>
+        <div class="row">
+          <div><label>Option C</label><input data-q="option_c" required></div>
+          <div><label>Option D</label><input data-q="option_d" required></div>
+        </div>
+        <label>Correct option</label>
+        <select data-q="correct_option"><option>A</option><option>B</option><option>C</option><option>D</option></select>
+        <div class="spacer"></div>
+        <button type="button" class="btn small secondary" onclick="this.parentElement.remove()">Remove</button>
+      `;
+      document.getElementById('questions').appendChild(wrap);
+    }
+    document.getElementById('addQ').addEventListener('click', addQuestion);
+
+    document.getElementById('createForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const n = document.getElementById('notice'); n.innerHTML = '';
+      const questions = [...document.querySelectorAll('#questions > .card')].map((w) => {
+        const o = {};
+        w.querySelectorAll('[data-q]').forEach((el) => { o[el.dataset.q] = el.value; });
+        return o;
+      });
+      if (!questions.length) { n.innerHTML = '<div class="notice error">Add at least one question.</div>'; return; }
+      try {
+        await api('/api/exams', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: document.getElementById('title').value,
+            description: document.getElementById('description').value,
+            duration_minutes: Number(document.getElementById('duration').value) || 30,
+            questions,
+          }),
+        });
+        n.innerHTML = '<div class="notice ok">Exam created.</div>';
+        document.getElementById('createForm').reset();
+        document.getElementById('questions').innerHTML = '';
+        qCount = 0;
+        load();
+      } catch (err) {
+        n.innerHTML = `<div class="notice error">Failed: ${escapeHtml(err.message)}</div>`;
+      }
+    });
+
+    load();
+    loadResults();
+  </script>
+</body>
+</html>

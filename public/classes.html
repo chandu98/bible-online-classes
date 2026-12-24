@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Live Classes · Bible Online Classes</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main class="container">
+    <div class="card">
+      <h2>Live classes</h2>
+      <p class="muted">Click a class to join the live room. After the class, the admin can post its recording.</p>
+      <div id="list"></div>
+    </div>
+
+    <div class="card" data-admin-only style="display:none">
+      <h2>Create a class</h2>
+      <div id="createNotice"></div>
+      <form id="createForm">
+        <label>Title</label>
+        <input id="title" required>
+        <label>Description</label>
+        <textarea id="description" rows="2"></textarea>
+        <label>Scheduled at</label>
+        <input id="scheduled_at" type="datetime-local" required>
+        <div class="spacer"></div>
+        <button class="btn" type="submit">Create</button>
+      </form>
+    </div>
+  </main>
+  <script src="/js/common.js"></script>
+  <script src="/js/nav.js"></script>
+  <script>
+    async function load() {
+      const list = document.getElementById('list');
+      list.innerHTML = '<p class="muted">Loading…</p>';
+      const { classes } = await api('/api/classes');
+      if (!classes.length) { list.innerHTML = '<p class="muted">No classes scheduled yet.</p>'; return; }
+      list.innerHTML = '<table><thead><tr><th>Title</th><th>When</th><th>Status</th><th></th></tr></thead><tbody>' +
+        classes.map((c) => `
+          <tr>
+            <td><strong>${escapeHtml(c.title)}</strong><br><span class="muted">${escapeHtml(c.description || '')}</span></td>
+            <td>${fmtDateTime(c.scheduled_at)}</td>
+            <td>${c.status === 'ended' ? '<span class="pill off">ended</span>' : '<span class="pill ok">scheduled</span>'}</td>
+            <td><a class="btn small" href="/class.html?id=${c.id}">Open</a></td>
+          </tr>`).join('') + '</tbody></table>';
+    }
+
+    document.getElementById('createForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const n = document.getElementById('createNotice'); n.innerHTML = '';
+      try {
+        const dt = new Date(document.getElementById('scheduled_at').value);
+        await api('/api/classes', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: document.getElementById('title').value,
+            description: document.getElementById('description').value,
+            scheduled_at: Math.floor(dt.getTime() / 1000),
+          }),
+        });
+        n.innerHTML = '<div class="notice ok">Class created.</div>';
+        document.getElementById('createForm').reset();
+        load();
+      } catch (err) {
+        n.innerHTML = `<div class="notice error">Failed: ${escapeHtml(err.message)}</div>`;
+      }
+    });
+
+    load();
+  </script>
+</body>
+</html>

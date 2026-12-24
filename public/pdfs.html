@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PDFs · Bible Online Classes</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main class="container">
+    <div class="card">
+      <h2>Study PDFs</h2>
+      <div id="list"></div>
+    </div>
+
+    <div class="card" data-admin-only style="display:none">
+      <h2>Upload a PDF</h2>
+      <div id="notice"></div>
+      <form id="form">
+        <label>Title</label>
+        <input id="title" required>
+        <label>Description</label>
+        <textarea id="description" rows="2"></textarea>
+        <label>PDF file</label>
+        <input id="file" type="file" accept="application/pdf" required>
+        <div class="spacer"></div>
+        <button class="btn" type="submit">Upload</button>
+      </form>
+    </div>
+  </main>
+  <script src="/js/common.js"></script>
+  <script src="/js/nav.js"></script>
+  <script>
+    async function load() {
+      const { pdfs } = await api('/api/pdfs');
+      const list = document.getElementById('list');
+      if (!pdfs.length) { list.innerHTML = '<p class="muted">No PDFs yet.</p>'; return; }
+      list.innerHTML = '<table><thead><tr><th>Title</th><th>Uploaded</th><th>Size</th><th></th></tr></thead><tbody>' +
+        pdfs.map((p) => `
+          <tr>
+            <td><strong>${escapeHtml(p.title)}</strong><br><span class="muted">${escapeHtml(p.description || '')}</span></td>
+            <td>${fmtDateTime(p.uploaded_at)}</td>
+            <td>${fmtSize(p.size_bytes)}</td>
+            <td><a class="btn small" href="/api/pdfs/${p.id}/download" target="_blank" rel="noopener">Open</a></td>
+          </tr>`).join('') + '</tbody></table>';
+    }
+
+    document.getElementById('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const n = document.getElementById('notice'); n.innerHTML = 'Uploading…';
+      const fd = new FormData();
+      fd.append('pdf', document.getElementById('file').files[0]);
+      fd.append('title', document.getElementById('title').value);
+      fd.append('description', document.getElementById('description').value);
+      try {
+        await api('/api/pdfs', { method: 'POST', body: fd });
+        n.innerHTML = '<div class="notice ok">Uploaded.</div>';
+        document.getElementById('form').reset();
+        load();
+      } catch (err) {
+        n.innerHTML = `<div class="notice error">Failed: ${escapeHtml(err.message)}</div>`;
+      }
+    });
+
+    load();
+  </script>
+</body>
+</html>
