@@ -31,14 +31,13 @@ async function requireUser() {
 
 function renderTopbar(user) {
   const bar = document.querySelector('header.topbar');
-  if (!bar) return;
-  const userSpan = bar.querySelector('.user');
-  if (userSpan) {
-    userSpan.textContent = `${user.username} (${user.role})`;
+  if (bar) {
+    const userSpan = bar.querySelector('.user');
+    if (userSpan) userSpan.textContent = `${user.username} (${user.role})`;
   }
-  const adminLinks = bar.querySelectorAll('[data-admin-only]');
-  adminLinks.forEach((a) => {
-    a.style.display = user.role === 'admin' ? '' : 'none';
+  // Reveal any admin-only element anywhere on the page (nav links, forms, buttons).
+  document.querySelectorAll('[data-admin-only]').forEach((el) => {
+    el.style.display = user.role === 'admin' ? '' : 'none';
   });
 }
 
