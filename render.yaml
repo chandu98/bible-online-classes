@@ -1,7 +1,7 @@
 services:
   - type: web
     name: bible-online-classes
-    env: docker
+    runtime: docker
     plan: free
     autoDeploy: true
     envVars:
@@ -13,7 +13,13 @@ services:
         value: admin
       - key: ADMIN_PASSWORD
         generateValue: true
-    disk:
-      name: app-data
-      mountPath: /data
-      sizeGB: 1
+
+    # IMPORTANT: Render's free plan does NOT support persistent disks, so the
+    # SQLite DB and uploaded videos/PDFs are wiped on every redeploy and on
+    # container restarts. To make data survive, upgrade `plan: free` above to
+    # `plan: starter` (or higher) and uncomment the block below:
+    #
+    # disk:
+    #   name: app-data
+    #   mountPath: /data
+    #   sizeGB: 1

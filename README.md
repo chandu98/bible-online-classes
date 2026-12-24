@@ -41,10 +41,14 @@ This repo ships with a `Dockerfile` and `render.yaml`.
 
 1. Push this repo to GitHub.
 2. Go to [https://dashboard.render.com/blueprints](https://dashboard.render.com/blueprints) → **New Blueprint** → point it at your repo.
-3. Render reads `render.yaml`, provisions a free web service with a 1 GB persistent disk mounted at `/data`, and generates a random `ADMIN_PASSWORD` you can read in the service → Environment tab.
+3. Render reads `render.yaml`, provisions a free web service, and generates a random `ADMIN_PASSWORD` you can read in the service → Environment tab.
 4. First deploy takes ~5 minutes (native build of `better-sqlite3`). After it's up, open the URL and sign in as `admin`.
 
-> The free plan sleeps after idle. For always-on, upgrade to the starter plan. Data persists either way because it's on the mounted disk.
+> **Important — free plan limitation.** Render's free plan does **not** support persistent disks, so the SQLite database and any uploaded videos/PDFs are **wiped on every redeploy and container restart**. The free plan also sleeps when idle, which triggers restarts.
+>
+> To make data survive, open `render.yaml` and (a) change `plan: free` to `plan: starter`, and (b) uncomment the `disk:` block. Then push the change and Render will attach a 1 GB persistent volume at `/data`. Starter is $7/mo and also stays always-on.
+>
+> If you want free *and* persistent, use Fly.io instead (see below) — Fly's free allowance includes small persistent volumes.
 
 ### Deploy to Fly.io / Railway
 
