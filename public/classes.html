@@ -35,7 +35,10 @@
     async function load() {
       const list = document.getElementById('list');
       list.innerHTML = '<p class="muted">Loading…</p>';
-      const { classes } = await api('/api/classes');
+      const [{ classes }, { user }] = await Promise.all([
+        api('/api/classes'),
+        api('/api/auth/me'),
+      ]);
       if (!classes.length) { list.innerHTML = '<p class="muted">No classes scheduled yet.</p>'; return; }
       list.innerHTML = '<table><thead><tr><th>Title</th><th>When</th><th>Status</th><th></th></tr></thead><tbody>' +
         classes.map((c) => `
@@ -43,8 +46,24 @@
             <td><strong>${escapeHtml(c.title)}</strong><br><span class="muted">${escapeHtml(c.description || '')}</span></td>
             <td>${fmtDateTime(c.scheduled_at)}</td>
             <td>${c.status === 'ended' ? '<span class="pill off">ended</span>' : '<span class="pill ok">scheduled</span>'}</td>
-            <td><a class="btn small" href="/class.html?id=${c.id}">Open</a></td>
+            <td style="white-space:nowrap">
+              <a class="btn small" href="/class.html?id=${c.id}">Open</a>
+              ${user.role === 'admin' ? `<button class="btn small secondary" data-copy="${c.id}">Copy link</button>` : ''}
+            </td>
           </tr>`).join('') + '</tbody></table>';
+      list.querySelectorAll('[data-copy]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const url = `${location.origin}/class.html?id=${b.dataset.copy}`;
+          try {
+            await navigator.clipboard.writeText(url);
+            const prev = b.textContent;
+            b.textContent = 'Copied!';
+            setTimeout(() => (b.textContent = prev), 1500);
+          } catch {
+            prompt('Copy this link:', url);
+          }
+        });
+      });
     }
 
     document.getElementById('createForm').addEventListener('submit', async (e) => {

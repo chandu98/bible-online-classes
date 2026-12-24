@@ -88,6 +88,19 @@ db.exec(`
   );
 `);
 
+// Lightweight migrations for columns added after v1. Each wrapped in try/catch
+// because `ADD COLUMN` errors if the column already exists, and SQLite has no
+// `IF NOT EXISTS` for ALTER TABLE.
+function addColumnIfMissing(table, colDef) {
+  try {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${colDef}`);
+  } catch (e) {
+    if (!/duplicate column name/i.test(e.message)) throw e;
+  }
+}
+addColumnIfMissing('pdfs', 'class_id INTEGER');
+addColumnIfMissing('exams', 'class_id INTEGER');
+
 const adminUser = process.env.ADMIN_USERNAME || 'admin';
 const adminPass = process.env.ADMIN_PASSWORD || 'admin123';
 

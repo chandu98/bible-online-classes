@@ -17,6 +17,45 @@ router.get('/:id', requireAuth, (req, res) => {
   res.json({ class: row });
 });
 
+// Everything the class detail page needs in a single round-trip.
+router.get('/:id/bundle', requireAuth, (req, res) => {
+  const klass = db.prepare('SELECT * FROM live_classes WHERE id = ?').get(req.params.id);
+  if (!klass) return res.status(404).json({ error: 'not_found' });
+
+  const pdfs = db
+    .prepare('SELECT id, title, description, original_name, size_bytes, uploaded_at FROM pdfs WHERE class_id = ? ORDER BY uploaded_at DESC')
+    .all(klass.id);
+
+  const recordings = db
+    .prepare('SELECT id, title, description, size_bytes, uploaded_at FROM recordings WHERE class_id = ? ORDER BY uploaded_at DESC')
+    .all(klass.id);
+
+  const exam = db
+    .prepare('SELECT id, title, description, duration_minutes FROM exams WHERE class_id = ? ORDER BY created_at DESC LIMIT 1')
+    .get(klass.id);
+
+  let myResult = null;
+  let allResults = null;
+  if (exam) {
+    myResult = db
+      .prepare('SELECT score, total, submitted_at FROM exam_results WHERE exam_id = ? AND user_id = ? ORDER BY submitted_at DESC LIMIT 1')
+      .get(exam.id, req.user.id);
+    if (req.user.role === 'admin') {
+      allResults = db
+        .prepare(
+          `SELECT r.score, r.total, r.submitted_at, u.username
+             FROM exam_results r
+             JOIN users u ON u.id = r.user_id
+             WHERE r.exam_id = ?
+             ORDER BY r.submitted_at DESC`
+        )
+        .all(exam.id);
+    }
+  }
+
+  res.json({ class: klass, pdfs, recordings, exam, myResult, allResults });
+});
+
 router.post('/', requireAdmin, (req, res) => {
   const { title, description, scheduled_at, room_name } = req.body || {};
   if (!title || !scheduled_at) return res.status(400).json({ error: 'invalid_input' });

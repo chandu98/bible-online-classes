@@ -30,18 +30,23 @@ router.get('/:id', requireAuth, (req, res) => {
 });
 
 router.post('/', requireAdmin, (req, res) => {
-  const { title, description, duration_minutes, questions } = req.body || {};
+  const { title, description, duration_minutes, questions, class_id } = req.body || {};
   if (!title || !Array.isArray(questions) || questions.length === 0) {
     return res.status(400).json({ error: 'invalid_input' });
   }
   const insertExam = db.prepare(
-    'INSERT INTO exams (title, description, duration_minutes) VALUES (?, ?, ?)'
+    'INSERT INTO exams (title, description, duration_minutes, class_id) VALUES (?, ?, ?, ?)'
   );
   const insertQ = db.prepare(
     'INSERT INTO exam_questions (exam_id, question, option_a, option_b, option_c, option_d, correct_option, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
   );
   const tx = db.transaction(() => {
-    const info = insertExam.run(title, description || '', Number(duration_minutes) || 30);
+    const info = insertExam.run(
+      title,
+      description || '',
+      Number(duration_minutes) || 30,
+      class_id ? Number(class_id) : null
+    );
     const examId = info.lastInsertRowid;
     questions.forEach((q, i) => {
       const correct = String(q.correct_option || '').toUpperCase();

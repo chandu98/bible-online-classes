@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Live Class · Bible Online Classes</title>
+  <title>Class · Bible Online Classes</title>
   <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
@@ -12,77 +12,354 @@
       <h2 id="title">Loading…</h2>
       <p id="meta" class="muted"></p>
       <p id="description"></p>
+      <div class="row" style="justify-content:flex-start; gap:8px;">
+        <button class="btn secondary small" id="copyLinkBtn">Copy class link</button>
+        <span id="copyState" class="muted" style="flex:0 0 auto"></span>
+      </div>
     </div>
 
+    <!-- Live room -->
     <div class="card">
+      <h3 style="margin-top:0">Live room</h3>
       <div id="joinArea">
         <button class="btn" id="joinBtn">Join live room</button>
         <p class="muted" style="margin-top:8px">Uses Jitsi (free, open source). Allow camera &amp; microphone when prompted.</p>
       </div>
       <div id="jitsi-container" style="display:none; margin-top:10px"></div>
+
+      <!-- Admin-only in-browser recording of the class tab -->
+      <div data-admin-only style="display:none; margin-top:14px; padding-top:14px; border-top:1px dashed var(--border)">
+        <strong>Record this class (admin)</strong>
+        <p class="muted" style="margin:4px 0 8px">
+          Click Start Recording, then pick the <em>current browser tab</em> in the share dialog and tick <strong>Share tab audio</strong>. Click Stop to upload the recording to this class.
+        </p>
+        <div class="row" style="justify-content:flex-start; gap:8px">
+          <button class="btn" id="recStart">Start recording</button>
+          <button class="btn danger" id="recStop" disabled>Stop &amp; upload</button>
+          <span id="recState" class="muted"></span>
+        </div>
+      </div>
     </div>
 
-    <div class="card" data-admin-only style="display:none">
-      <h2>Upload recording for this class</h2>
-      <p class="muted">After the session ends, upload the recorded video file. It will appear under Recorded Classes.</p>
-      <div id="upNotice"></div>
-      <form id="upForm">
-        <label>Title (optional, defaults to class title)</label>
-        <input id="recTitle">
-        <label>Video file (MP4/WEBM)</label>
-        <input id="recFile" type="file" accept="video/*" required>
+    <!-- Recordings for this class -->
+    <div class="card">
+      <h3 style="margin-top:0">Recordings for this class</h3>
+      <div id="recordingsList">—</div>
+    </div>
+
+    <!-- PDFs attached to this class -->
+    <div class="card">
+      <h3 style="margin-top:0">Class PDFs</h3>
+      <div id="pdfList"></div>
+      <form id="pdfForm" data-admin-only style="display:none; margin-top:14px; padding-top:14px; border-top:1px dashed var(--border)">
+        <strong>Attach a PDF to this class (admin)</strong>
+        <label>Title</label>
+        <input id="pdfTitle" required>
+        <label>Description</label>
+        <textarea id="pdfDesc" rows="2"></textarea>
+        <label>PDF file</label>
+        <input id="pdfFile" type="file" accept="application/pdf" required>
         <div class="spacer"></div>
-        <button class="btn" type="submit">Upload recording</button>
+        <button class="btn" type="submit">Upload PDF</button>
+        <span id="pdfState" class="muted" style="margin-left:8px"></span>
       </form>
     </div>
+
+    <!-- Exam for this class -->
+    <div class="card">
+      <h3 style="margin-top:0">Exam</h3>
+      <div id="examArea"></div>
+
+      <form id="examCreate" data-admin-only style="display:none; margin-top:14px; padding-top:14px; border-top:1px dashed var(--border)">
+        <strong>Attach an exam to this class (admin)</strong>
+        <label>Exam title</label>
+        <input id="exTitle" required>
+        <label>Description</label>
+        <textarea id="exDesc" rows="2"></textarea>
+        <label>Duration (minutes)</label>
+        <input id="exDuration" type="number" min="1" value="30">
+        <div id="exQuestions"></div>
+        <div class="spacer"></div>
+        <button class="btn secondary" type="button" id="exAddQ">+ Add question</button>
+        <button class="btn" type="submit">Create exam</button>
+        <span id="exState" class="muted" style="margin-left:8px"></span>
+      </form>
+    </div>
+
+    <!-- Scores -->
+    <div class="card">
+      <h3 style="margin-top:0">Scores</h3>
+      <div id="scoreArea"></div>
+    </div>
   </main>
+
   <script src="/js/common.js"></script>
   <script src="/js/nav.js"></script>
   <script src="https://meet.jit.si/external_api.js"></script>
   <script>
     const classId = getQS('id');
-    let klass = null;
+    let me = null;
+    let bundle = null;
 
     async function load() {
-      const data = await api('/api/classes/' + classId);
-      klass = data.class;
-      document.getElementById('title').textContent = klass.title;
-      document.getElementById('meta').textContent = 'Scheduled: ' + fmtDateTime(klass.scheduled_at);
-      document.getElementById('description').textContent = klass.description || '';
+      me = (await api('/api/auth/me')).user;
+      bundle = await api('/api/classes/' + classId + '/bundle');
+      renderHeader();
+      renderPDFs();
+      renderRecordings();
+      renderExam();
+      renderScores();
     }
 
-    document.getElementById('joinBtn').addEventListener('click', async () => {
-      if (!klass) await load();
+    function renderHeader() {
+      const k = bundle.class;
+      document.getElementById('title').textContent = k.title;
+      document.getElementById('meta').textContent =
+        'Scheduled: ' + fmtDateTime(k.scheduled_at) + ' · status: ' + k.status;
+      document.getElementById('description').textContent = k.description || '';
+    }
+
+    document.getElementById('copyLinkBtn').addEventListener('click', async () => {
+      const url = location.origin + '/class.html?id=' + classId;
+      try {
+        await navigator.clipboard.writeText(url);
+        document.getElementById('copyState').textContent = 'Copied: ' + url;
+      } catch {
+        // Clipboard API may be blocked; fall back to selecting prompt text
+        prompt('Copy this link:', url);
+      }
+    });
+
+    // --- Live room ---------------------------------------------------------
+    document.getElementById('joinBtn').addEventListener('click', () => {
+      const k = bundle.class;
       const container = document.getElementById('jitsi-container');
       container.style.display = 'block';
       document.getElementById('joinArea').style.display = 'none';
-      const me = await api('/api/auth/me');
-      // eslint-disable-next-line no-undef
       new JitsiMeetExternalAPI('meet.jit.si', {
-        roomName: 'BibleClass-' + klass.room_name + '-' + klass.id,
+        roomName: 'BibleClass-' + k.room_name + '-' + k.id,
         parentNode: container,
         width: '100%',
         height: '100%',
-        userInfo: { displayName: me.user.username },
+        userInfo: { displayName: me.username },
       });
     });
 
-    document.getElementById('upForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const n = document.getElementById('upNotice'); n.innerHTML = 'Uploading…';
-      const fd = new FormData();
-      fd.append('video', document.getElementById('recFile').files[0]);
-      fd.append('title', document.getElementById('recTitle').value || (klass && klass.title) || '');
-      fd.append('class_id', classId);
+    // --- In-browser recording ---------------------------------------------
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let recordedMimeType = 'video/webm';
+
+    document.getElementById('recStart').addEventListener('click', async () => {
+      const recState = document.getElementById('recState');
       try {
-        await api('/api/recordings', { method: 'POST', body: fd });
-        await api('/api/classes/' + classId, { method: 'PATCH', body: JSON.stringify({ status: 'ended' }) });
-        n.innerHTML = '<div class="notice ok">Uploaded. View under Recorded.</div>';
-        document.getElementById('upForm').reset();
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: 30 },
+          audio: true,
+        });
+        // If the browser gave us video only, try to mix in mic audio.
+        if (stream.getAudioTracks().length === 0) {
+          try {
+            const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mic.getAudioTracks().forEach((t) => stream.addTrack(t));
+          } catch { /* mic optional */ }
+        }
+        const candidates = [
+          'video/webm;codecs=vp9,opus',
+          'video/webm;codecs=vp8,opus',
+          'video/webm',
+        ];
+        recordedMimeType = candidates.find((c) => MediaRecorder.isTypeSupported(c)) || 'video/webm';
+        mediaRecorder = new MediaRecorder(stream, { mimeType: recordedMimeType });
+        recordedChunks = [];
+        mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size) recordedChunks.push(e.data); };
+        mediaRecorder.onstop = async () => {
+          stream.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(recordedChunks, { type: recordedMimeType });
+          recState.textContent = 'Uploading ' + fmtSize(blob.size) + '…';
+          const fd = new FormData();
+          const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+          fd.append('video', blob, `class-${classId}-${stamp}.webm`);
+          fd.append('title', (bundle.class.title || 'Class') + ' recording');
+          fd.append('class_id', classId);
+          try {
+            await api('/api/recordings', { method: 'POST', body: fd });
+            await api('/api/classes/' + classId, { method: 'PATCH', body: JSON.stringify({ status: 'ended' }) });
+            recState.textContent = 'Uploaded.';
+            await reloadRecordings();
+          } catch (err) {
+            recState.textContent = 'Upload failed: ' + err.message;
+          }
+          document.getElementById('recStart').disabled = false;
+          document.getElementById('recStop').disabled = true;
+        };
+        // Stop if the user ends screen-share via the browser's native UI.
+        stream.getVideoTracks()[0].addEventListener('ended', () => {
+          if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+        });
+        mediaRecorder.start(1000);
+        document.getElementById('recStart').disabled = true;
+        document.getElementById('recStop').disabled = false;
+        recState.textContent = 'Recording…';
       } catch (err) {
-        n.innerHTML = `<div class="notice error">Upload failed: ${escapeHtml(err.message)}</div>`;
+        recState.textContent = 'Could not start: ' + err.message;
       }
     });
+
+    document.getElementById('recStop').addEventListener('click', () => {
+      if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+    });
+
+    // --- PDFs --------------------------------------------------------------
+    function renderPDFs() {
+      const el = document.getElementById('pdfList');
+      if (!bundle.pdfs.length) {
+        el.innerHTML = '<p class="muted">No PDFs attached to this class.</p>';
+        return;
+      }
+      el.innerHTML = '<ul style="padding-left:18px">' + bundle.pdfs.map((p) =>
+        `<li>
+           <a href="/api/pdfs/${p.id}/download" target="_blank" rel="noopener"><strong>${escapeHtml(p.title)}</strong></a>
+           <span class="muted"> · ${fmtSize(p.size_bytes)} · ${fmtDateTime(p.uploaded_at)}</span>
+           ${p.description ? `<br><span class="muted">${escapeHtml(p.description)}</span>` : ''}
+         </li>`).join('') + '</ul>';
+    }
+
+    document.getElementById('pdfForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const s = document.getElementById('pdfState'); s.textContent = 'Uploading…';
+      const fd = new FormData();
+      fd.append('pdf', document.getElementById('pdfFile').files[0]);
+      fd.append('title', document.getElementById('pdfTitle').value);
+      fd.append('description', document.getElementById('pdfDesc').value);
+      fd.append('class_id', classId);
+      try {
+        await api('/api/pdfs', { method: 'POST', body: fd });
+        s.textContent = 'Uploaded.';
+        document.getElementById('pdfForm').reset();
+        bundle = await api('/api/classes/' + classId + '/bundle');
+        renderPDFs();
+      } catch (err) {
+        s.textContent = 'Failed: ' + err.message;
+      }
+    });
+
+    // --- Recordings list ---------------------------------------------------
+    function renderRecordings() {
+      const el = document.getElementById('recordingsList');
+      if (!bundle.recordings.length) {
+        el.innerHTML = '<p class="muted">No recordings yet. Admin can use Start Recording above during the live class.</p>';
+        return;
+      }
+      el.innerHTML = bundle.recordings.map((r) => `
+        <div style="margin-bottom:12px">
+          <strong>${escapeHtml(r.title)}</strong>
+          <span class="muted"> · ${fmtSize(r.size_bytes)} · ${fmtDateTime(r.uploaded_at)}</span>
+          <video class="video-player" controls preload="metadata" src="/api/recordings/${r.id}/stream" style="margin-top:6px"></video>
+        </div>`).join('');
+    }
+    async function reloadRecordings() {
+      bundle = await api('/api/classes/' + classId + '/bundle');
+      renderRecordings();
+    }
+
+    // --- Exam --------------------------------------------------------------
+    function renderExam() {
+      const el = document.getElementById('examArea');
+      if (!bundle.exam) {
+        el.innerHTML = me.role === 'admin'
+          ? '<p class="muted">No exam attached. Use the form below to create one.</p>'
+          : '<p class="muted">No exam for this class yet.</p>';
+        return;
+      }
+      const e = bundle.exam;
+      const mine = bundle.myResult;
+      el.innerHTML = `
+        <strong>${escapeHtml(e.title)}</strong>
+        <p class="muted" style="margin:4px 0">${escapeHtml(e.description || '')}</p>
+        <p class="muted">Duration: ${e.duration_minutes} minutes</p>
+        ${mine
+          ? `<p>Your last score: <strong>${mine.score}/${mine.total}</strong> (${Math.round(mine.score / mine.total * 100)}%) — ${fmtDateTime(mine.submitted_at)}</p>`
+          : ''}
+        <a class="btn" href="/exam.html?id=${e.id}">${mine ? 'Retake exam' : 'Take exam'}</a>`;
+    }
+
+    let exQCount = 0;
+    document.getElementById('exAddQ').addEventListener('click', () => {
+      exQCount++;
+      const wrap = document.createElement('div');
+      wrap.className = 'card';
+      wrap.style.background = '#fafaf5';
+      wrap.innerHTML = `
+        <strong>Question ${exQCount}</strong>
+        <label>Question text</label>
+        <input data-q="question" required>
+        <div class="row">
+          <div><label>Option A</label><input data-q="option_a" required></div>
+          <div><label>Option B</label><input data-q="option_b" required></div>
+        </div>
+        <div class="row">
+          <div><label>Option C</label><input data-q="option_c" required></div>
+          <div><label>Option D</label><input data-q="option_d" required></div>
+        </div>
+        <label>Correct option</label>
+        <select data-q="correct_option"><option>A</option><option>B</option><option>C</option><option>D</option></select>
+        <div class="spacer"></div>
+        <button type="button" class="btn small secondary" onclick="this.parentElement.remove()">Remove</button>`;
+      document.getElementById('exQuestions').appendChild(wrap);
+    });
+
+    document.getElementById('examCreate').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const s = document.getElementById('exState'); s.textContent = '';
+      const questions = [...document.querySelectorAll('#exQuestions > .card')].map((w) => {
+        const o = {};
+        w.querySelectorAll('[data-q]').forEach((el) => { o[el.dataset.q] = el.value; });
+        return o;
+      });
+      if (!questions.length) { s.textContent = 'Add at least one question.'; return; }
+      try {
+        await api('/api/exams', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: document.getElementById('exTitle').value,
+            description: document.getElementById('exDesc').value,
+            duration_minutes: Number(document.getElementById('exDuration').value) || 30,
+            class_id: classId,
+            questions,
+          }),
+        });
+        s.textContent = 'Created.';
+        document.getElementById('examCreate').reset();
+        document.getElementById('exQuestions').innerHTML = '';
+        exQCount = 0;
+        bundle = await api('/api/classes/' + classId + '/bundle');
+        renderExam();
+        renderScores();
+      } catch (err) {
+        s.textContent = 'Failed: ' + err.message;
+      }
+    });
+
+    // --- Scores ------------------------------------------------------------
+    function renderScores() {
+      const el = document.getElementById('scoreArea');
+      if (!bundle.exam) { el.innerHTML = '<p class="muted">No exam yet.</p>'; return; }
+      if (me.role === 'admin') {
+        const rows = bundle.allResults || [];
+        el.innerHTML = rows.length
+          ? '<table><thead><tr><th>Student</th><th>Score</th><th>When</th></tr></thead><tbody>' +
+            rows.map((r) =>
+              `<tr><td>${escapeHtml(r.username)}</td><td>${r.score}/${r.total} (${Math.round(r.score / r.total * 100)}%)</td><td>${fmtDateTime(r.submitted_at)}</td></tr>`
+            ).join('') + '</tbody></table>'
+          : '<p class="muted">No students have submitted yet.</p>';
+      } else {
+        const mine = bundle.myResult;
+        el.innerHTML = mine
+          ? `<p>Your score: <strong>${mine.score}/${mine.total}</strong> (${Math.round(mine.score / mine.total * 100)}%) — ${fmtDateTime(mine.submitted_at)}</p>`
+          : '<p class="muted">You haven\u2019t submitted this exam yet.</p>';
+      }
+    }
 
     load().catch(() => { document.getElementById('title').textContent = 'Class not found'; });
   </script>

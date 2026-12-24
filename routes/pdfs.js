@@ -28,23 +28,27 @@ const upload = multer({
 });
 
 router.get('/', requireAuth, (req, res) => {
-  const rows = db.prepare('SELECT * FROM pdfs ORDER BY uploaded_at DESC').all();
+  const { class_id } = req.query;
+  const rows = class_id
+    ? db.prepare('SELECT * FROM pdfs WHERE class_id = ? ORDER BY uploaded_at DESC').all(class_id)
+    : db.prepare('SELECT * FROM pdfs ORDER BY uploaded_at DESC').all();
   res.json({ pdfs: rows });
 });
 
 router.post('/', requireAdmin, upload.single('pdf'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'no_file' });
-  const { title, description } = req.body || {};
+  const { title, description, class_id } = req.body || {};
   const info = db
     .prepare(
-      'INSERT INTO pdfs (title, description, filename, original_name, size_bytes) VALUES (?, ?, ?, ?, ?)'
+      'INSERT INTO pdfs (title, description, filename, original_name, size_bytes, class_id) VALUES (?, ?, ?, ?, ?, ?)'
     )
     .run(
       title || req.file.originalname,
       description || '',
       req.file.filename,
       req.file.originalname,
-      req.file.size
+      req.file.size,
+      class_id ? Number(class_id) : null
     );
   res.json({ ok: true, id: info.lastInsertRowid });
 });
